@@ -1,0 +1,26 @@
+name: Conferir a partida em telas de toque
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - name: Iniciar o jogo e testar no Chromium
+        run: |
+          python3 -m http.server 8181 --bind 127.0.0.1 &
+          curl --retry 10 --retry-delay 1 --retry-connrefused --fail --silent http://127.0.0.1:8181/ >/dev/null
+          node tests/mobile.cjs
