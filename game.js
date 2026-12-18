@@ -11,6 +11,8 @@ const stars = [{x:170,y:180},{x:335,y:115},{x:510,y:220},{x:700,y:135},{x:825,y:
 const friends = [{x:120,y:370,name:'a coruja',line:'O vento levou uma estrela para o lado das pedras.'},{x:450,y:370,name:'o cervo',line:'A água sabe o caminho. Pergunte ao rio.'},{x:760,y:420,name:'a árvore antiga',line:'Toda luz que você escuta também escuta você.'}];
 let player, found, playing = false, last = 0, sound = true, near = -1, audio, finishTimer;
 let sparks = [], footsteps = 0;
+const heard = new Set();
+let returnTime = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function playNote(frequency, duration = .13) {
@@ -32,7 +34,18 @@ function playNote(frequency, duration = .13) {
 
 function listen() {
   if (!playing || near < 0) return;
-  speak(friends[near].name, friends[near].line);
+  const friend = friends[near];
+  const again = heard.has(near);
+  heard.add(near);
+  const next = stars.find((_, index) => !found.has(index));
+  let line = friend.line;
+  if (again && next) {
+    const dx = next.x - player.x, dy = next.y - player.y;
+    const way = Math.abs(dx) > Math.abs(dy)
+      ? (dx < 0 ? 'à esquerda' : 'à direita') : (dy < 0 ? 'mais acima' : 'mais abaixo');
+    line = 'Feche os olhos por um instante. Há uma estrela ' + way + '.';
+  }
+  speak(friend.name, line);
   playNote(440);
 }
 
@@ -78,6 +91,7 @@ function reset() {
   clearTimeout(showToast.t);
   player = {x:90,y:270};
   found = new Set();
+  heard.clear(); returnTime = 0; footsteps = 0;
   near = -1;
   count.textContent = '0';
   starTrack.textContent = '✧ ✧ ✧ ✧ ✧ ✧ ✧';
@@ -90,7 +104,7 @@ function reset() {
 function loop(t) {
   const dt = last ? Math.min((t - last) / 16, 2) : 0;
   last = t;
-  if (playing) update(dt);
+  if (playing && !returnTime) update(dt);
   sparks = sparks.filter(p => p.life > 0);
   sparks.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; });
   draw(reducedMotion ? 0 : t);
@@ -122,7 +136,12 @@ function update(dt) {
     }
     playNote(523 + found.size * 65, .2);
     showToast(found.size === stars.length ? 'A última estrela encontrou você.' : 'Você ouviu um brilho entre as folhas.');
-    if (found.size === stars.length) finishTimer = setTimeout(() => {
+    if (found.size === stars.length) {
+      returnTime = performance.now();
+      document.getElementById('endingText').textContent = heard.size === friends.length
+        ? 'A coruja cantou, o cervo parou para ouvir e a árvore abriu os galhos. As sete estrelas voltaram juntas.'
+        : 'Você encontrou todas as estrelas. Naya pode voltar para casa.';
+      finishTimer = setTimeout(() => {
       playing = false;
       shell.classList.remove('is-playing');
       hud.classList.add('hidden');
@@ -130,7 +149,8 @@ function update(dt) {
       interact.classList.add('hidden');
       toast.classList.add('hidden');
       finish.classList.remove('hidden');
-    }, 1300);
+    }, 2300);
+    }
   });
 }
 function speak(who, what) {
@@ -152,10 +172,16 @@ requestAnimationFrame(loop);
 function draw(t) {
   const g = ctx;
   g.save();
-  if (innerWidth <= 700 && innerWidth / innerHeight < 1.1) {
-    const visibleWidth = H * innerWidth / innerHeight;
+  // Match object-fit: cover in tablets, portrait phones and ultrawide windows.
+  const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  if (ratio < W / H) {
+    const visibleWidth = H * ratio;
     const center = Math.max(visibleWidth / 2, Math.min(W - visibleWidth / 2, player.x));
     g.translate(W / 2 - center, 0);
+  } else {
+    const visibleHeight = W / ratio;
+    const center = Math.max(visibleHeight / 2, Math.min(H - visibleHeight / 2, player.y));
+    g.translate(0, H / 2 - center);
   }
   const sky = g.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#0d2338'); sky.addColorStop(.55, '#25465a'); sky.addColorStop(1, '#315653');
@@ -249,6 +275,19 @@ function draw(t) {
   }
   g.globalAlpha = 1;
   foreground(t);
+  if (returnTime && playing) {
+    const progress = reducedMotion ? 1 : Math.min(1, Math.max(0, (t - returnTime) / 1450));
+    const radius = (1 - (1 - progress) ** 3) * 82;
+    g.beginPath();
+    const points = stars.map((_, i) => {
+      const angle = (i * 2 / stars.length - .5) * Math.PI;
+      return [Math.min(850, Math.max(110, player.x)) + Math.cos(angle) * radius,
+              Math.max(110, Math.min(420, player.y)) + Math.sin(angle) * radius * .74];
+    });
+    for (const [x,y] of points) g.lineTo(x,y);
+    g.closePath(); g.strokeStyle='#f8cb86aa'; g.lineWidth=1.5; g.stroke();
+    points.forEach(([x,y],i)=>star(x,y,t,i));
+  }
   g.restore();
 }
 function pine(x, y, scale, trunk, leaves) {
@@ -329,3 +368,30 @@ function foreground(t) {
     g.lineTo(x - 3, 540); g.lineTo(x + 5 + sway, 510 - i % 5 * 5); g.lineTo(x + 14, 540); g.fill();
   }
 }
+
+// Fullscreen is optional. Keep every control inside the same document.
+;(() => {
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll('[data-fullscreen]');
+  const supported = document.fullscreenEnabled && root.requestFullscreen;
+  function sync() {
+    const active = Boolean(document.fullscreenElement);
+    buttons.forEach(button => {
+      button.hidden = !supported;
+      button.setAttribute('aria-pressed', String(active));
+      button.title = active ? 'Sair da tela cheia' : 'Entrar em tela cheia';
+      button.setAttribute('aria-label', button.title);
+      button.textContent = button.hasAttribute('data-compact') ? (active ? '↙' : '⛶') : (active ? 'Sair da tela cheia' : 'Tela cheia');
+    });
+  }
+  buttons.forEach(button => button.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await root.requestFullscreen();
+    } catch {
+      button.title = 'Tela cheia indisponível neste navegador';
+    }
+  }));
+  document.addEventListener('fullscreenchange', sync);
+  sync();
+})();
