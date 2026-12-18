@@ -369,11 +369,19 @@ function foreground(t) {
   }
 }
 
-// Fullscreen is optional. Keep every control inside the same document.
+// Use a play gesture once. After Escape the player decides whether to return.
 ;(() => {
   const root = document.documentElement;
   const buttons = document.querySelectorAll('[data-fullscreen]');
   const supported = document.fullscreenEnabled && root.requestFullscreen;
+  function enterOnPlay(event) {
+    if (!event.target.closest('#startButton')) return;
+    document.removeEventListener('click', enterOnPlay, true);
+    if (supported && !document.fullscreenElement) {
+      root.requestFullscreen({navigationUI:'hide'}).catch(() => sync());
+    }
+  }
+  document.addEventListener('click', enterOnPlay, true);
   function sync() {
     const active = Boolean(document.fullscreenElement);
     buttons.forEach(button => {
@@ -385,6 +393,7 @@ function foreground(t) {
     });
   }
   buttons.forEach(button => button.addEventListener('click', async () => {
+    document.removeEventListener('click', enterOnPlay, true);
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await root.requestFullscreen();

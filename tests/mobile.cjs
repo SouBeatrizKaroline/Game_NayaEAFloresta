@@ -37,6 +37,10 @@ const { chromium } = require('playwright');
     await page.waitForSelector('#againButton');
     assert.match(await page.locator('#endingText').textContent(), /voltar para casa/);
     await page.locator('#againButton').tap();
+    // Chromium can only change its window bounds after leaving native fullscreen.
+    await page.waitForFunction(() => !!document.fullscreenElement);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.waitForFunction(() => !document.fullscreenElement);
     for (const [width, height] of [[390, 844], [740, 360], [820, 1180], [1440, 900]]) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
