@@ -250,7 +250,9 @@ function update(dt) {
   player.stride = player.moving ? (phase + distance) % 48 : 0;
   if (player.moving && !reducedMotion && Math.floor(phase/24) !== Math.floor(player.stride/24)) {
     const foot = player.stride < 24 ? -7 : 7;
-    sparks.push({x:player.x + foot, y:player.y+29,vx:(Math.random()-.5)*.5,vy:-.4,life:18,max:18,color:'#cde0a4',size:2});
+    const sky = flightWeight(player.x, player.y) > .5;
+    sparks.push({x:player.x + foot, y:player.y+29, vx:(Math.random()-.5)*.5,
+      vy:sky ? .45 : -.4, life:18, max:18, color:sky ? '#ffe3a1' : '#cde0a4', size:2});
   }
   if (atLake) { lagoon.tick(dt * .016); return; }
   near = friends.findIndex(f => Math.hypot(player.x - f.x, player.y - f.y) < 45);
@@ -512,23 +514,55 @@ function star(x, y, t, i) {
   }
   g.closePath(); g.fill(); g.fillStyle = '#fff'; g.fillRect(-2, -3, 4, 5); g.restore();
 }
+// The path rises toward the owl. Above the treetops, fireflies carry Naya to the high stars.
+function flightWeight(x, y) {
+  if (atLake) return 0;
+  const path = 280 + Math.min(1, x/270)*38;
+  const h = Math.max(0, Math.min(1, (path-y)/45));
+  return h*h*(3-2*h);
+}
+
 function naya(x, y, t) {
   const g = ctx;
+  const air = flightWeight(x,y);
   const walking = player.moving && !reducedMotion;
-  const [stride, rear, front, rise] = gait[walking ? Math.floor(player.stride / 6) : 2];
-  const bob = walking ? rise : Math.round(Math.sin(t/650));
+  const [swing, rear, front, rise] = gait[walking ? Math.floor(player.stride / 6) : 2];
+  const stride = Math.round(swing*(1-air));
+  const bob = Math.round((walking ? rise : Math.sin(t/650))*(1-air) + air*Math.sin(t/310)*2);
   g.save(); g.translate(Math.round(x), Math.round(y));
+  g.globalAlpha = 1-air;
   g.fillStyle = '#132e36a0'; g.beginPath(); g.ellipse(0, 30, 18, 6, 0, 0, Math.PI * 2); g.fill();
+  if (air > 0) {
+    g.globalAlpha = air;
+    for (let k=0; k<6; k++) {
+      const angle = k*Math.PI/3+t/470;
+      const fx = Math.round(21*Math.cos(angle)), fy = Math.round(32+6*Math.sin(angle)-bob);
+      g.fillStyle = '#ffdf8740'; g.fillRect(fx-3,fy-3,7,7);
+      g.fillStyle = '#ffe69e'; g.fillRect(fx-1,fy-1,3,3);
+    }
+  }
+  g.globalAlpha = 1;
   if (player.facing < 0) g.scale(-1, 1);
   for (const side of [-1, 1]) {
-    const leg = side * (7 + stride);
-    const lift = !walking ? 0 : side < 0 ? front : rear;
+    const leg = side * (7 + stride) - Math.round(air * (side < 0 ? 3 : 1));
+    const support = !walking ? 0 : side < 0 ? front : rear;
+    const lift = Math.round(support*(1-air) + air*(side < 0 ? 5 : 2));
     g.fillStyle = '#f1aa79'; g.fillRect(leg - 4, 20 - bob, 8, 9 - lift + bob);
     g.fillStyle = '#2a3940'; g.fillRect(leg - 4, 28 - lift, 10, 4);
   }
   g.translate(0, -bob);
   g.fillStyle = '#c35e59'; g.fillRect(-13, -3, 27, 26); g.fillStyle = '#e37b68'; g.fillRect(-11, -1, 22, 18);
-  g.fillStyle = '#f2b990'; g.fillRect(-18, 2, 5, 16 + stride);
+  g.fillStyle = '#f2b990';
+  // Open the arms for balance. Keep the hand free to wave at a collectible.
+  function arm(side) {
+    const length = 16 - side*stride;
+    if (!air) { g.fillRect(side < 0 ? -18 : 14, 2, 5, length); return; }
+    for (let i=0; i<=length-3; i+=3) {
+      const spread = Math.round(air*i*.8);
+      g.fillRect((side < 0 ? -18 : 14) + side*spread, 2 + Math.round(i*(1-.64*air)), 5, 5);
+    }
+  }
+  arm(-1);
   if (player.wave && !reducedMotion) {
     // Dois segmentos de oito pixels, com o pulso seguindo o cotovelo.
     const angle = Math.sin(player.wave*Math.PI/28);
@@ -540,7 +574,7 @@ function naya(x, y, t) {
         ax += dx; ay += dy;
       }
     }
-  } else g.fillRect(14, 2, 5, 16 - stride);
+  } else arm(1);
   g.fillStyle = '#362b39'; g.fillRect(-11, -25, 23, 23); g.fillStyle = '#f7c99c'; g.fillRect(-9, -21, 18, 19);
   g.fillStyle = '#302637'; g.fillRect(-10, -25, 20, 7); g.fillRect(-12, -19, 5, 16);
   g.fillStyle = '#e79b67'; g.fillRect(-16, -28, 33, 6); g.fillRect(-11, -33, 23, 6);

@@ -27,6 +27,8 @@ const { chromium } = require('playwright');
       if (destination) throw Error('Trajeto não cancelado ao pausar');
       resume();
       sound = false;
+      if (!atLake && (flightWeight(240,390) !== 0 || flightWeight(335,115) !== 1))
+        throw Error('A trilha e a copa devem usar poses diferentes');
       for (const friend of friends) {
         Object.assign(player, friend);
         update(0);
