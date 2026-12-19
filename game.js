@@ -33,7 +33,9 @@ function playNote(frequency, duration = .13) {
 }
 
 function listen() {
-  if (!playing || near < 0) return;
+  if (!playing || resting || returnTime) return;
+  if (atLake) { lagoon.touch(); return; }
+  if (near < 0) return;
   const friend = friends[near];
   const again = heard.has(near);
   heard.add(near);
@@ -51,13 +53,13 @@ function listen() {
 
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
-  if (!playing || !['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' '].includes(key)) return;
+  if (playing && key === 'p' && !e.repeat) { resting ? resume() : pause(); return; }
+  if (!playing || resting || returnTime || !['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' '].includes(key)) return;
   e.preventDefault();
   keys[key] = true;
   if (key === ' ' && !e.repeat) listen();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-addEventListener('blur', () => { Object.keys(keys).forEach(key => keys[key] = false); });
 document.querySelectorAll('[data-direction]').forEach(button => {
   const direction = button.dataset.direction;
   button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); keys[direction] = true; });
@@ -66,17 +68,67 @@ document.querySelectorAll('[data-direction]').forEach(button => {
   }
 });
 document.getElementById('listenButton').addEventListener('click', listen);
-function start() {
+const visit = document.getElementById('visitButton');
+const rest = document.getElementById('rest');
+const pauseButton = document.getElementById('pauseButton');
+let atLake = false, resting = false;
+try { visit.classList.toggle('hidden', localStorage.getItem('naya.lago') !== '1'); } catch {}
+
+function actionLabel(text) {
+  document.getElementById('listenButton').textContent = text;
+  interact.querySelector('span').textContent = text.toUpperCase();
+}
+function clearKeys() {
+  for (const key of Object.keys(keys)) keys[key] = false;
+}
+function pause() {
+  clearKeys();
+  if (!playing || returnTime || resting) return;
+  resting = true;
+  player.moving = false;
+  shell.classList.remove('is-playing');
+  rest.classList.remove('hidden');
+  for (const item of [hud, pauseButton, toast, talk, interact]) item.classList.add('hidden');
+  document.getElementById('resume').focus({preventScroll: true});
+}
+function resume() {
+  if (!resting) return;
+  resting = false;
+  last = 0;
+  shell.classList.add('is-playing');
+  for (const item of [hud, pauseButton]) item.classList.remove('hidden');
+  rest.classList.add('hidden');
+  if (atLake) lagoon.resume();
+}
+function start(lake = false) {
+  atLake = lake;
   intro.classList.add('hidden');
   finish.classList.add('hidden');
-  hud.classList.remove('hidden');
   shell.classList.add('is-playing');
+  hud.classList.remove('hidden');
+  pauseButton.classList.remove('hidden');
+  hud.querySelector('.quest').classList.toggle('hidden', lake);
+  document.getElementById('song').classList.toggle('hidden', !lake);
+  document.getElementById('place').textContent = lake ? 'toque as flores na ordem' : 'clareira do sussurro';
+  canvas.setAttribute('aria-label', lake ? 'Lago dos Ecos com três flores musicais' : 'Clareira com Naya, sete estrelas e três personagens');
   reset();
   playing = true;
   last = 0;
+  actionLabel(lake ? 'ouvir' : 'escutar');
+  if (lake) lagoon.begin();
 }
-document.getElementById('startButton').onclick = start;
-document.getElementById('againButton').onclick = start;
+document.getElementById('startButton').onclick = document.getElementById('againButton').onclick = () => start();
+visit.onclick = document.getElementById('lakeButton').onclick = () => start(true);
+pauseButton.onclick = pause;
+document.getElementById('resume').onclick = resume;
+document.getElementById('home').onclick = () => {
+  playing = resting = atLake = false;
+  reset();
+  rest.classList.add('hidden');
+  intro.classList.remove('hidden');
+};
+addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 soundButton.onclick = () => {
   sound = !sound;
   soundButton.querySelector('span').textContent = sound ? 'som' : 'mudo';
@@ -104,6 +156,7 @@ function reset() {
 function loop(t) {
   const dt = last ? Math.min((t - last) / 16, 2) : 0;
   last = t;
+  if (resting) { requestAnimationFrame(loop); return; }
   if (playing && !returnTime) update(dt);
   sparks = sparks.filter(p => p.life > 0);
   sparks.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; });
@@ -122,6 +175,7 @@ function update(dt) {
     footsteps = 0;
     sparks.push({x:player.x + (Math.random()-.5)*12,y:player.y+22,vx:(Math.random()-.5)*.5,vy:-.4,life:18,max:18,color:'#cde0a4',size:2});
   }
+  if (atLake) { lagoon.tick(dt * .016); return; }
   near = friends.findIndex(f => Math.hypot(player.x - f.x, player.y - f.y) < 45);
   interact.classList.toggle('hidden', near < 0 || !talk.classList.contains('hidden'));
   stars.forEach((star, i) => {
@@ -137,21 +191,34 @@ function update(dt) {
     playNote(523 + found.size * 65, .2);
     showToast(found.size === stars.length ? 'A última estrela encontrou você.' : 'Você ouviu um brilho entre as folhas.');
     if (found.size === stars.length) {
-      returnTime = performance.now();
-      document.getElementById('endingText').textContent = heard.size === friends.length
+      complete(heard.size === friends.length
         ? 'A coruja cantou, o cervo parou para ouvir e a árvore abriu os galhos. As sete estrelas voltaram juntas.'
-        : 'Você encontrou todas as estrelas. Naya pode voltar para casa.';
-      finishTimer = setTimeout(() => {
-      playing = false;
-      shell.classList.remove('is-playing');
-      hud.classList.add('hidden');
-      talk.classList.add('hidden');
-      interact.classList.add('hidden');
-      toast.classList.add('hidden');
-      finish.classList.remove('hidden');
-    }, 2300);
+        : 'Você encontrou todas as estrelas. Naya pode voltar para casa.');
     }
   });
+}
+function complete(ending) {
+  returnTime = performance.now();
+  player.moving = false;
+  clearKeys();
+  if (!atLake) {
+    try { localStorage.setItem('naya.lago', '1'); } catch {}
+    visit.classList.remove('hidden');
+  }
+  document.getElementById('endingText').textContent = ending;
+  finish.querySelector('h2').innerHTML = atLake ? 'O lago voltou<br><em>a cantar.</em>' : 'O céu voltou<br><em>a respirar.</em>';
+  finish.querySelector('.eyebrow').textContent = atLake ? 'O CAMINHO DE CASA' : 'A FLORESTA LEMBRA SEU NOME';
+  document.getElementById('lakeButton').textContent = atLake ? 'repetir as cantigas ↻' : 'seguir o rio →';
+  pauseButton.classList.add('hidden');
+  shell.classList.remove('is-playing');
+  hud.classList.add('hidden');
+  talk.classList.add('hidden');
+  interact.classList.add('hidden');
+  finishTimer = setTimeout(() => {
+    playing = false;
+    toast.classList.add('hidden');
+    finish.classList.remove('hidden');
+  }, reducedMotion ? 400 : 2300);
 }
 function speak(who, what) {
   speaker.textContent = who;
@@ -208,6 +275,13 @@ function draw(t) {
   for (let x = 0; x <= W; x += 30) g.lineTo(x, 290 + Math.sin(x / 60 + 2) * 31);
   g.lineTo(W, 450); g.lineTo(0, 450); g.fill();
 
+  if (atLake) lagoon.draw(g, t, player);
+  else drawClearing(g, t);
+  naya(player.x, player.y, t);
+  drawLights(g, t);
+  g.restore();
+}
+function drawClearing(g, t) {
   // Troncos distantes e copa em camadas.
   for (let i = 0; i < 16; i++) pine((i * 79 + 13) % 1040 - 30, 307 + (i % 4) * 10, .8 + i % 3 * .13, '#1d3d45', '#315957');
   g.fillStyle = '#346056'; g.fillRect(0, 344, W, 196);
@@ -259,7 +333,8 @@ function draw(t) {
   pine(910, 352, 1.38, '#183943', '#2a6257');
   drawFriends(t);
   stars.forEach((s, i) => { if (!found.has(i)) star(s.x, s.y, t, i); });
-  naya(player.x, player.y, t);
+}
+function drawLights(g, t) {
   for (const p of sparks) {
     g.globalAlpha = Math.max(0, p.life / p.max);
     g.fillStyle = p.color; g.fillRect(p.x, p.y, p.size, p.size);
@@ -288,7 +363,6 @@ function draw(t) {
     g.closePath(); g.strokeStyle='#f8cb86aa'; g.lineWidth=1.5; g.stroke();
     points.forEach(([x,y],i)=>star(x,y,t,i));
   }
-  g.restore();
 }
 function pine(x, y, scale, trunk, leaves) {
   const g = ctx; g.save(); g.translate(x, y); g.scale(scale, scale);
@@ -348,14 +422,21 @@ function naya(x, y, t) {
   const g = ctx, bob = player.moving ? Math.sin(t / 95) * 2 : Math.sin(t / 650) * 1;
   g.save(); g.translate(Math.round(x), Math.round(y + bob));
   g.fillStyle = '#132e36a0'; g.beginPath(); g.ellipse(0, 30, 18, 6, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#f1aa79'; g.fillRect(-10, 20, 8, 9); g.fillRect(3, 20, 8, 9);
-  g.fillStyle = '#2a3940'; g.fillRect(-11, 28, 10, 4); g.fillRect(3, 28, 10, 4);
+  if (player.facing < 0) g.scale(-1, 1);
+  const stride = player.moving && !reducedMotion ? Math.round(Math.sin(t / 95) * 4) : 0;
+  for (const side of [-1, 1]) {
+    const leg = side * 7 + side * stride;
+    const lift = Math.max(0, side * stride);
+    g.fillStyle = '#f1aa79'; g.fillRect(leg - 4, 20, 8, 9 - lift);
+    g.fillStyle = '#2a3940'; g.fillRect(leg - 4, 28 - lift, 10, 4);
+  }
   g.fillStyle = '#c35e59'; g.fillRect(-13, -3, 27, 26); g.fillStyle = '#e37b68'; g.fillRect(-11, -1, 22, 18);
-  g.fillStyle = '#f2b990'; g.fillRect(-18, 2, 5, 18); g.fillRect(14, 2, 5, 18);
+  g.fillStyle = '#f2b990'; g.fillRect(-18, 2, 5, 16 + stride); g.fillRect(14, 2, 5, 16 - stride);
   g.fillStyle = '#362b39'; g.fillRect(-11, -25, 23, 23); g.fillStyle = '#f7c99c'; g.fillRect(-9, -21, 18, 19);
   g.fillStyle = '#302637'; g.fillRect(-10, -25, 20, 7); g.fillRect(-12, -19, 5, 16);
   g.fillStyle = '#e79b67'; g.fillRect(-16, -28, 33, 6); g.fillRect(-11, -33, 23, 6);
-  g.fillStyle = '#26333c'; g.fillRect(-5, -14, 2, 3); g.fillRect(5, -14, 2, 3);
+  const eyes = t % 3850 > 3720 ? 1 : 3;
+  g.fillStyle = '#26333c'; g.fillRect(-5, -14, 2, eyes); g.fillRect(5, -14, 2, eyes);
   g.fillStyle = '#e88e79'; g.fillRect(-7, -8, 3, 2); g.fillRect(6, -8, 3, 2);
   g.fillStyle = '#f9d397'; g.fillRect(11, 4, 4, 7); g.restore();
 }
@@ -375,7 +456,7 @@ function foreground(t) {
   const buttons = document.querySelectorAll('[data-fullscreen]');
   const supported = document.fullscreenEnabled && root.requestFullscreen;
   function enterOnPlay(event) {
-    if (!event.target.closest('#startButton')) return;
+    if (!event.target.closest('#startButton, #visitButton')) return;
     document.removeEventListener('click', enterOnPlay, true);
     if (supported && !document.fullscreenElement) {
       root.requestFullscreen({navigationUI:'hide'}).catch(() => sync());

@@ -6,9 +6,9 @@ body{font-family:'Space Grotesk',sans-serif;color:var(--cream);overflow:hidden}
 button{cursor:pointer}
 button:focus-visible{outline:3px solid #fff0d1;outline-offset:4px}
 .hidden{display:none!important}
-.shell{width:100%;height:100dvh;min-height:500px;overflow:hidden;background:#102632}
+.shell{width:100%;height:100vh;height:100dvh;min-height:0;overflow:hidden;background:#102632}
 .game-frame{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 75% 35%,#285056,#102632 72%)}
-.game-frame::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 50%,transparent 38%,#07141b8a 100%);box-shadow:inset 0 0 0 8px #0c1c2499}
+.game-frame::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 50%,transparent 38%,#07141b8a 100%)}
 .game-frame canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
 .topbar{position:absolute;z-index:8;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(18px,3vw,48px);pointer-events:none}
 .brand{display:flex;align-items:center;gap:11px;color:#fff4dc;text-shadow:0 2px 12px #081720;letter-spacing:.12em}
@@ -52,3 +52,28 @@ button:focus-visible{outline:3px solid #fff0d1;outline-offset:4px}
  .hud{top:48px;left:12px}.quest{padding:4px 10px}.touch-controls button{height:41px;width:46px}
  .talk,.interact{bottom:24px;max-width:43vw;font-size:12px}.toast{top:18%}
 }
+
+.paths{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+.paths .sound,#visitButton{min-height:44px}
+#visitButton{margin-top:18px}
+#pauseButton{margin-right:8px;min-width:40px}
+#songNumber{font-size:inherit}
+#melody{display:flex;gap:7px;margin-top:6px}
+#melody span{border:1px solid var(--petal);color:var(--petal);border-radius:50%;display:grid;place-items:center;width:24px;height:24px;font-size:14px}
+#melody .current{background:var(--petal);color:#142934;box-shadow:0 0 9px var(--petal)}
+#melody .done{opacity:.45}
+.touch-controls{padding-inline:max(0px,env(safe-area-inset-left)) max(0px,env(safe-area-inset-right))}
+.topbar{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right));padding-top:max(10px,env(safe-area-inset-top))}
+.hud{left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top))}
+.overlay{overflow:auto;justify-content:safe center;padding-block:max(68px,env(safe-area-inset-top)) max(32px,env(safe-area-inset-bottom))}
+@media(max-height:540px){
+ .overlay{padding-block:52px 12px}
+ .hud{top:calc(47px + env(safe-area-inset-top))}
+ .topbar{padding-top:max(5px,env(safe-area-inset-top))}
+ .paths .primary,.paths .sound{min-height:38px;padding:9px 12px}
+ .quest{gap:6px;padding:4px 7px}.quest .sun-icon{display:none}
+ #melody span{width:19px;height:19px;font-size:12px}
+ .toast{top:25%;max-width:47vw;padding:9px}
+}
+@media(max-width:375px){.brand small,.brand-mark,.game-credit{display:none}.paths{gap:10px}}
+@media(any-pointer:coarse){.interact{display:none}.touch-controls .listen-button{font-size:12px}.shell.is-playing .game-credit{display:none}}

@@ -36,7 +36,25 @@ const { chromium } = require('playwright');
     });
     await page.waitForSelector('#againButton');
     assert.match(await page.locator('#endingText').textContent(), /voltar para casa/);
+    await page.locator('#lakeButton').tap();
+    const note = async id => {
+      await page.evaluate(([x, y]) => {
+        Object.assign(player, {x, y});
+        update(0);
+      }, [[222, 295], [478, 201], [737, 330]][id - 1]);
+      await page.locator('#listenButton').tap();
+    };
+    await note(3);
+    assert.equal(await page.locator('#melody .current').textContent(), '1');
+    await note(1);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.locator('#resume').tap();
+    assert.equal(await page.locator('#melody .current').textContent(), '2');
+    for (const id of [2, 3, 2, 1, 2, 3, 1, 2]) await note(id);
+    await page.waitForSelector('#againButton');
+    assert.match(await page.locator('#endingText').textContent(), /três cantigas/);
     await page.locator('#againButton').tap();
+    assert.equal(await page.evaluate(() => atLake || found.size > 0), false);
     // Chromium can only change its window bounds after leaving native fullscreen.
     await page.waitForFunction(() => !!document.fullscreenElement);
     await page.evaluate(() => document.exitFullscreen());
@@ -60,6 +78,11 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => !!document.fullscreenElement);
     await page.locator('[data-fullscreen]').click();
     await page.waitForFunction(() => !document.fullscreenElement);
+    await page.reload();
+    await page.locator('#visitButton').tap();
+    await page.locator('#pauseButton').tap();
+    await page.locator('#home').tap();
+    await page.locator('#startButton').waitFor({state: 'visible'});
     assert.deepEqual(errors, []);
     console.log('Partida, controles e quatro formatos de tela verificados.');
   } finally {

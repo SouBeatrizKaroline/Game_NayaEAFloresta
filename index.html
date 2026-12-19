@@ -12,7 +12,7 @@
     <section class="game-frame" aria-label="Jogo Naya e a Floresta">
     <header class="topbar">
       <div class="brand"><span class="brand-mark">✦</span><div><strong>NAYA</strong><small>E A FLORESTA</small></div></div>
-      <button type="button" class="sound" data-fullscreen data-compact hidden>Tela cheia</button><button class="sound" id="soundButton" type="button" aria-label="Desativar som" aria-pressed="true">♫ <span>som</span></button>
+      <button type="button" class="sound" data-fullscreen data-compact hidden>Tela cheia</button><button type="button" class="sound hidden" id="pauseButton" aria-label="Pausar">Ⅱ</button><button class="sound" id="soundButton" type="button" aria-label="Desativar som" aria-pressed="true">♫ <span>som</span></button>
     </header>
       <canvas id="game" width="960" height="540" aria-label="Clareira com Naya, sete estrelas e três personagens"></canvas>
       <div class="overlay" id="intro">
@@ -20,21 +20,35 @@
         <h1>Naya <span>e a</span><br><em>Floresta</em></h1>
         <p class="intro-copy">Quando a lua se esconde, a floresta começa a sussurrar.<br>Escute os animais. Converse com as árvores. Encontre as estrelas.</p>
         <button class="primary" id="startButton">começar a caminhada <span>→</span></button>
+        <button class="sound hidden" id="visitButton">revisitar o lago</button>
         <p class="hint">setas / WASD ou toque para caminhar&nbsp; · &nbsp;espaço ou botão para escutar</p>
       </div>
       <div class="overlay hidden" id="finish">
         <p class="eyebrow">A FLORESTA LEMBRA SEU NOME</p>
         <h2>O céu voltou<br><em>a respirar.</em></h2>
         <p class="intro-copy" id="endingText">Você encontrou todas as estrelas.<br>Naya pode voltar para casa.</p>
-        <button class="primary" id="againButton">jogar de novo <span>↻</span></button>
+        <div class="paths">
+          <button class="primary" id="lakeButton">seguir o rio <span>→</span></button>
+          <button class="sound" id="againButton">voltar à clareira ↻</button>
+        </div>
+      </div>
+      <div class="overlay hidden" id="rest">
+        <p class="eyebrow">UMA PAUSA NA TRILHA</p>
+        <h2>Um pouco<br><em>de silêncio.</em></h2>
+        <div class="paths"><button class="primary" id="resume">continuar →</button>
+        <button class="sound" id="home">voltar ao início</button></div>
       </div>
       <div class="hud hidden" id="hud">
         <div class="quest"><span class="sun-icon">✦</span><div><small>ESTRELAS DA FLORESTA</small><span><b id="count">0</b> / 7 <span class="star-track" id="starTrack" aria-hidden="true">✦ ✦ ✦ ✦ ✦ ✦ ✦</span></span></div></div>
-        <div class="location"><span class="location-dot"></span> clareira do sussurro</div>
+        <div class="quest hidden" id="song"><span class="sun-icon">♫</span>
+          <div><small>CANTIGA <b id="songNumber">1</b> / 3 · LAGO DOS ECOS</small>
+          <div id="melody" role="status" aria-live="polite"></div></div>
+        </div>
+        <div class="location"><span class="location-dot"></span> <span id="place">clareira do sussurro</span></div>
       </div>
       <div class="interact hidden" id="interact"><kbd>ESPAÇO</kbd> <span>ESCUTAR</span></div>
-      <div class="talk hidden" id="talk"><b id="speaker">a floresta</b><span id="message"></span></div>
-      <div class="toast hidden" id="toast"></div>
+      <div class="talk hidden" id="talk" role="status"><b id="speaker">a floresta</b><span id="message"></span></div>
+      <div class="toast hidden" id="toast" role="status"></div>
     <div class="touch-controls" aria-label="Controles de toque">
       <div class="direction-pad">
         <button type="button" data-direction="arrowup" aria-label="Andar para cima">↑</button>
@@ -45,6 +59,7 @@
     <div class="game-credit">UMA PEQUENA HISTÓRIA PARA JOGAR COM CALMA <span>✦</span></div>
     </section>
   </main>
+  <script src="lagoon.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
