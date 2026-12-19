@@ -27,13 +27,20 @@ const lagoon = (() => {
     playback = cursor;
     delay = .12;
   }
-  function begin() {
-    verse = cursor = pulse = 0;
+  function valid(song) {
+    return Number.isInteger(song?.verse) && !!songs[song.verse] &&
+      Number.isInteger(song.cursor) && song.cursor >= 0 && song.cursor < songs[song.verse].length;
+  }
+  function begin(saved) {
+    verse = saved?.verse ?? 0;
+    cursor = saved?.cursor ?? 0;
+    pulse = 0;
     nearFlower = ring = -1;
     Object.assign(player, {x: 450, y: 354});
     notation();
     repeat();
-    showToast('Aproxime-se das flores na ordem indicada e toque cada uma.');
+    showToast(saved ? 'O lago guardou sua cantiga. Ouça as notas que faltam.' :
+      'Aproxime-se das flores na ordem indicada e toque cada uma.');
   }
   function tick(seconds) {
     if (verse === songs.length) return;
@@ -76,6 +83,7 @@ const lagoon = (() => {
       delay = .7;
     }
     notation();
+    rememberWalk();
   }
   function oval(g, x, y, w, h, color) {
     g.fillStyle = color;
@@ -176,5 +184,5 @@ const lagoon = (() => {
     tick(0);
     repeat();
   }
-  return {begin, tick, touch, draw, resume};
+  return {begin, tick, touch, draw, resume, valid, progress: () => ({verse, cursor})};
 })();

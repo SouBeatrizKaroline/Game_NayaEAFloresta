@@ -39,6 +39,7 @@ function listen() {
   const friend = friends[near];
   const again = heard.has(near);
   heard.add(near);
+  if (!again) rememberWalk();
   const next = stars.find((_, index) => !found.has(index));
   let line = friend.line;
   if (again && next) {
@@ -72,7 +73,51 @@ const visit = document.getElementById('visitButton');
 const rest = document.getElementById('rest');
 const pauseButton = document.getElementById('pauseButton');
 let atLake = false, resting = false;
-try { visit.classList.toggle('hidden', localStorage.getItem('naya.lago') !== '1'); } catch {}
+const walkKey = lake => lake ? 'naya.cantigas.v1' : 'naya.clareira.v1';
+function readWalk(lake) {
+  try {
+    const walk = JSON.parse(localStorage.getItem(walkKey(lake)));
+    if (!Number.isFinite(walk?.x) || walk.x < 35 || walk.x > 925 ||
+        !Number.isFinite(walk.y) || walk.y < 90 || walk.y > 485) return null;
+    const indices = (list, total) => Array.isArray(list) && list.length <= total &&
+      new Set(list).size === list.length && list.every(i => Number.isInteger(i) && i >= 0 && i < total);
+    if (lake) return lagoon.valid(walk.song) ? walk : null;
+    if (indices(walk.found, stars.length) && walk.found.length < stars.length &&
+        indices(walk.heard, friends.length)) return walk;
+  } catch {}
+  return null;
+}
+// Separate slots let the player revisit the clearing without losing a melody.
+const walks = [readWalk(false), readWalk(true)];
+let unlocked = Boolean(walks[1]);
+try { unlocked ||= localStorage.getItem('naya.lago') === '1'; } catch {}
+let storageFailed = false;
+function storeWalk(value) {
+  walks[Number(atLake)] = value;
+  try {
+    if (value) localStorage.setItem(walkKey(atLake), JSON.stringify(value));
+    else localStorage.removeItem(walkKey(atLake));
+    storageFailed = false;
+  } catch { storageFailed = true; }
+}
+function rememberWalk() {
+  if (!playing || returnTime) return;
+  const {x, y, facing} = player;
+  storeWalk({x, y, facing, ...(atLake ? {song: lagoon.progress()} : {found: [...found], heard: [...heard]})});
+}
+function updatePaths() {
+  const [forest, lake] = walks;
+  const startButton = document.getElementById('startButton');
+  startButton.textContent = forest ? 'continuar · ' + forest.found.length + '/7 estrelas →' : 'começar a caminhada →';
+  visit.classList.toggle('hidden', !unlocked);
+  visit.textContent = lake ? 'continuar cantiga ' + (lake.song.verse + 1) + '/3' : 'revisitar o lago';
+}
+function updateStars() {
+  count.textContent = found.size;
+  starTrack.textContent = stars.map((_, i) => i < found.size ? '✦' : '✧').join(' ');
+}
+updatePaths();
+addEventListener('pagehide', rememberWalk);
 
 function actionLabel(text) {
   document.getElementById('listenButton').textContent = text;
@@ -84,6 +129,9 @@ function clearKeys() {
 function pause() {
   clearKeys();
   if (!playing || returnTime || resting) return;
+  rememberWalk();
+  document.getElementById('saveHint').textContent = storageFailed
+    ? 'O navegador só permite continuar nesta aba.' : 'Você pode voltar ao início e continuar deste ponto.';
   resting = true;
   player.moving = false;
   shell.classList.remove('is-playing');
@@ -115,7 +163,16 @@ function start(lake = false) {
   playing = true;
   last = 0;
   actionLabel(lake ? 'ouvir' : 'escutar');
-  if (lake) lagoon.begin();
+  const walk = walks[Number(lake)];
+  if (lake) lagoon.begin(walk?.song);
+  if (walk) {
+    Object.assign(player, {x:walk.x, y:walk.y, facing:walk.facing === -1 ? -1 : 1});
+    if (!lake) {
+      found = new Set(walk.found);
+      walk.heard.forEach(i => heard.add(i));
+      updateStars();
+    }
+  }
 }
 document.getElementById('startButton').onclick = document.getElementById('againButton').onclick = () => start();
 visit.onclick = document.getElementById('lakeButton').onclick = () => start(true);
@@ -125,6 +182,7 @@ document.getElementById('home').onclick = () => {
   playing = resting = atLake = false;
   reset();
   rest.classList.add('hidden');
+  updatePaths();
   intro.classList.remove('hidden');
 };
 addEventListener('blur', pause);
@@ -181,8 +239,8 @@ function update(dt) {
   stars.forEach((star, i) => {
     if (found.has(i) || Math.hypot(player.x - star.x, player.y - star.y) >= 25) return;
     found.add(i);
-    count.textContent = found.size;
-    starTrack.textContent = Array.from({length:stars.length}, (_, index) => index < found.size ? '✦' : '✧').join(' ');
+    updateStars();
+    if (found.size < stars.length) rememberWalk();
     for (let j = 0; j < 20; j++) {
       const angle = j * Math.PI * 2 / 20;
       const speed = 1 + Math.random() * 2;
@@ -198,17 +256,21 @@ function update(dt) {
   });
 }
 function complete(ending) {
+  storeWalk(null);
   returnTime = performance.now();
   player.moving = false;
   clearKeys();
   if (!atLake) {
+    unlocked = true;
     try { localStorage.setItem('naya.lago', '1'); } catch {}
     visit.classList.remove('hidden');
   }
+  updatePaths();
+  document.getElementById('againButton').textContent = walks[0] ? 'continuar na clareira →' : 'voltar à clareira ↻';
   document.getElementById('endingText').textContent = ending;
   finish.querySelector('h2').innerHTML = atLake ? 'O lago voltou<br><em>a cantar.</em>' : 'O céu voltou<br><em>a respirar.</em>';
   finish.querySelector('.eyebrow').textContent = atLake ? 'O CAMINHO DE CASA' : 'A FLORESTA LEMBRA SEU NOME';
-  document.getElementById('lakeButton').textContent = atLake ? 'repetir as cantigas ↻' : 'seguir o rio →';
+  document.getElementById('lakeButton').textContent = atLake ? 'repetir as cantigas ↻' : walks[1] ? 'continuar cantiga →' : 'seguir o rio →';
   pauseButton.classList.add('hidden');
   shell.classList.remove('is-playing');
   hud.classList.add('hidden');
