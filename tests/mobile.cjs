@@ -12,7 +12,20 @@ const { chromium } = require('playwright');
     await page.route('https://**/*', route => route.abort());
     await page.goto('http://127.0.0.1:8181/');
     await page.locator('#startButton').tap();
+    await page.touchscreen.tap(290, 422);
+    await page.waitForFunction(() => destination === null && player.x > 170);
+    await page.touchscreen.tap(270, 422);
+    await page.waitForFunction(() => destination === null && player.x > 213);
     await page.evaluate(() => {
+      destination = { x: 850, y: 350 };
+      keys.a = true;
+      update(1);
+      if (destination || player.facing !== -1) throw Error('Direcional deve ter prioridade');
+      clearKeys();
+      destination = { x: 850, y: 350 };
+      pause();
+      if (destination) throw Error('Trajeto não cancelado ao pausar');
+      resume();
       sound = false;
       for (const friend of friends) {
         Object.assign(player, friend);

@@ -10,7 +10,12 @@ const W = 960, H = 540, keys = {};
 const stars = [{x:170,y:180},{x:335,y:115},{x:510,y:220},{x:700,y:135},{x:825,y:320},{x:585,y:405},{x:240,y:390}];
 const friends = [{x:120,y:370,name:'a coruja',line:'O vento levou uma estrela para o lado das pedras.'},{x:450,y:370,name:'o cervo',line:'A água sabe o caminho. Pergunte ao rio.'},{x:760,y:420,name:'a árvore antiga',line:'Toda luz que você escuta também escuta você.'}];
 let player, found, playing = false, last = 0, sound = true, near = -1, audio, finishTimer;
-let sparks = [], footsteps = 0;
+let sparks = [], destination = null;
+// Passo em pixels percorridos, com apoio, passagem e elevação de cada pé.
+const gait = [
+  [4,0,0,0], [2,0,2,1], [0,0,4,2], [-2,0,2,1],
+  [-4,0,0,0], [-2,2,0,1], [0,4,0,2], [2,2,0,1]
+];
 const heard = new Set();
 let returnTime = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,6 +39,7 @@ function playNote(frequency, duration = .13) {
 
 function listen() {
   if (!playing || resting || returnTime) return;
+  if (atLake || near >= 0) player.wave = 28;
   if (atLake) { lagoon.touch(); return; }
   if (near < 0) return;
   const friend = friends[near];
@@ -124,6 +130,7 @@ function actionLabel(text) {
   interact.querySelector('span').textContent = text.toUpperCase();
 }
 function clearKeys() {
+  destination = null;
   for (const key of Object.keys(keys)) keys[key] = false;
 }
 function pause() {
@@ -199,9 +206,9 @@ function reset() {
   clearTimeout(finishTimer);
   clearTimeout(speak.t);
   clearTimeout(showToast.t);
-  player = {x:90,y:270};
+  player = {x:90,y:270, stride:0, wave:0};
   found = new Set();
-  heard.clear(); returnTime = 0; footsteps = 0;
+  heard.clear(); returnTime = 0; destination = null;
   near = -1;
   count.textContent = '0';
   starTrack.textContent = '✧ ✧ ✧ ✧ ✧ ✧ ✧';
@@ -222,16 +229,28 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 function update(dt) {
-  const x = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
-  const y = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
-  const n = Math.hypot(x, y) || 1;
-  player.x = Math.max(35, Math.min(925, player.x + x / n * 2.5 * dt));
-  player.y = Math.max(90, Math.min(485, player.y + y / n * 2.5 * dt));
-  player.moving = !!(x || y);
-  if (x) player.facing = Math.sign(x);
-  if (player.moving && (footsteps += dt) > 7) {
-    footsteps = 0;
-    sparks.push({x:player.x + (Math.random()-.5)*12,y:player.y+22,vx:(Math.random()-.5)*.5,vy:-.4,life:18,max:18,color:'#cde0a4',size:2});
+  player.wave = Math.max(0, player.wave - dt);
+  let dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+  let dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+  if (dx || dy) destination = null;
+  if (destination) {
+    dx = destination.x - player.x;
+    dy = destination.y - player.y;
+  }
+  const n = Math.hypot(dx, dy);
+  const travel = destination ? Math.min(n, 2.5 * dt) : 2.5 * dt;
+  if (destination && travel >= n) destination = null;
+  const x = player.x, y = player.y;
+  player.x = Math.max(35, Math.min(925, x + dx / (n || 1) * travel));
+  player.y = Math.max(90, Math.min(485, y + dy / (n || 1) * travel));
+  const distance = Math.hypot(player.x - x, player.y - y);
+  player.moving = distance > .001;
+  if (Math.abs(player.x - x) > .001) player.facing = Math.sign(dx);
+  const phase = player.stride;
+  player.stride = player.moving ? (phase + distance) % 48 : 0;
+  if (player.moving && !reducedMotion && Math.floor(phase/24) !== Math.floor(player.stride/24)) {
+    const foot = player.stride < 24 ? -7 : 7;
+    sparks.push({x:player.x + foot, y:player.y+29,vx:(Math.random()-.5)*.5,vy:-.4,life:18,max:18,color:'#cde0a4',size:2});
   }
   if (atLake) { lagoon.tick(dt * .016); return; }
   near = friends.findIndex(f => Math.hypot(player.x - f.x, player.y - f.y) < 45);
@@ -239,6 +258,7 @@ function update(dt) {
   stars.forEach((star, i) => {
     if (found.has(i) || Math.hypot(player.x - star.x, player.y - star.y) >= 25) return;
     found.add(i);
+    player.wave = 28;
     updateStars();
     if (found.size < stars.length) rememberWalk();
     for (let j = 0; j < 20; j++) {
@@ -298,20 +318,24 @@ function showToast(text) {
 }
 reset();
 requestAnimationFrame(loop);
+// A projeção é compartilhada pelo desenho e pelo toque, inclusive com object-fit: cover.
+function camera(width, height) {
+  const scale = Math.max(width/W, height/H) || 1;
+  const w = width / (2*scale), h = height / (2*scale);
+  return {scale, x:Math.max(w, Math.min(W-w, player.x)), y:Math.max(h, Math.min(H-h, player.y))};
+}
+canvas.addEventListener('click', e => {
+  if (!playing || resting || returnTime || e.button !== 0) return;
+  const r = canvas.getBoundingClientRect(), view = camera(r.width, r.height);
+  destination = {
+    x: Math.max(35, Math.min(925, view.x + (e.clientX-r.left-r.width/2)/view.scale)),
+    y: Math.max(90, Math.min(485, view.y + (e.clientY-r.top-r.height/2)/view.scale))
+  };
+});
 function draw(t) {
-  const g = ctx;
+  const g = ctx, view = camera(canvas.clientWidth, canvas.clientHeight);
   g.save();
-  // Match object-fit: cover in tablets, portrait phones and ultrawide windows.
-  const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-  if (ratio < W / H) {
-    const visibleWidth = H * ratio;
-    const center = Math.max(visibleWidth / 2, Math.min(W - visibleWidth / 2, player.x));
-    g.translate(W / 2 - center, 0);
-  } else {
-    const visibleHeight = W / ratio;
-    const center = Math.max(visibleHeight / 2, Math.min(H - visibleHeight / 2, player.y));
-    g.translate(0, H / 2 - center);
-  }
+  g.translate(W/2-view.x, H/2-view.y);
   const sky = g.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, '#0d2338'); sky.addColorStop(.55, '#25465a'); sky.addColorStop(1, '#315653');
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
@@ -339,6 +363,14 @@ function draw(t) {
 
   if (atLake) lagoon.draw(g, t, player);
   else drawClearing(g, t);
+  if (destination) {
+    const r = 8 + Math.round(2*Math.sin(t/140));
+    g.fillStyle = '#ffe3a1';
+    for (const side of [-1, 1]) {
+      g.fillRect(destination.x + side*r - 1, destination.y - 2, 2, 4);
+      g.fillRect(destination.x - 2, destination.y + side*r - 1, 4, 2);
+    }
+  }
   naya(player.x, player.y, t);
   drawLights(g, t);
   g.restore();
@@ -481,19 +513,34 @@ function star(x, y, t, i) {
   g.closePath(); g.fill(); g.fillStyle = '#fff'; g.fillRect(-2, -3, 4, 5); g.restore();
 }
 function naya(x, y, t) {
-  const g = ctx, bob = player.moving ? Math.sin(t / 95) * 2 : Math.sin(t / 650) * 1;
-  g.save(); g.translate(Math.round(x), Math.round(y + bob));
+  const g = ctx;
+  const walking = player.moving && !reducedMotion;
+  const [stride, rear, front, rise] = gait[walking ? Math.floor(player.stride / 6) : 2];
+  const bob = walking ? rise : Math.round(Math.sin(t/650));
+  g.save(); g.translate(Math.round(x), Math.round(y));
   g.fillStyle = '#132e36a0'; g.beginPath(); g.ellipse(0, 30, 18, 6, 0, 0, Math.PI * 2); g.fill();
   if (player.facing < 0) g.scale(-1, 1);
-  const stride = player.moving && !reducedMotion ? Math.round(Math.sin(t / 95) * 4) : 0;
   for (const side of [-1, 1]) {
-    const leg = side * 7 + side * stride;
-    const lift = Math.max(0, side * stride);
-    g.fillStyle = '#f1aa79'; g.fillRect(leg - 4, 20, 8, 9 - lift);
+    const leg = side * (7 + stride);
+    const lift = !walking ? 0 : side < 0 ? front : rear;
+    g.fillStyle = '#f1aa79'; g.fillRect(leg - 4, 20 - bob, 8, 9 - lift + bob);
     g.fillStyle = '#2a3940'; g.fillRect(leg - 4, 28 - lift, 10, 4);
   }
+  g.translate(0, -bob);
   g.fillStyle = '#c35e59'; g.fillRect(-13, -3, 27, 26); g.fillStyle = '#e37b68'; g.fillRect(-11, -1, 22, 18);
-  g.fillStyle = '#f2b990'; g.fillRect(-18, 2, 5, 16 + stride); g.fillRect(14, 2, 5, 16 - stride);
+  g.fillStyle = '#f2b990'; g.fillRect(-18, 2, 5, 16 + stride);
+  if (player.wave && !reducedMotion) {
+    // Dois segmentos de oito pixels, com o pulso seguindo o cotovelo.
+    const angle = Math.sin(player.wave*Math.PI/28);
+    let ax = 14, ay = 2;
+    for (const bend of [angle*1.45, angle*3.05]) {
+      const dx = Math.sin(bend), dy = Math.cos(bend);
+      for (let i = 0; i < 8; i++) {
+        g.fillRect(Math.round(ax), Math.round(ay), 5, 5);
+        ax += dx; ay += dy;
+      }
+    }
+  } else g.fillRect(14, 2, 5, 16 - stride);
   g.fillStyle = '#362b39'; g.fillRect(-11, -25, 23, 23); g.fillStyle = '#f7c99c'; g.fillRect(-9, -21, 18, 19);
   g.fillStyle = '#302637'; g.fillRect(-10, -25, 20, 7); g.fillRect(-12, -19, 5, 16);
   g.fillStyle = '#e79b67'; g.fillRect(-16, -28, 33, 6); g.fillRect(-11, -33, 23, 6);
