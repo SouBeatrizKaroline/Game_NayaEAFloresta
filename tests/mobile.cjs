@@ -33,6 +33,11 @@ const { chromium } = require('playwright');
       if (!keys.arrowright) throw Error('Segundo toque perdeu a direção');
       cancel(23);
       if (keys.arrowright) throw Error('Direção ficou presa');
+      pressDirection(26, 'arrowup');
+      simulate('keydown','ArrowLeft');
+      window.dispatchEvent(new Event('resize'));
+      if (keys.arrowup || !keys.arrowleft) throw Error('Rotação confundiu o dedo com o teclado');
+      simulate('keyup','ArrowLeft');
       simulate('keydown', 'a');
       update(1);
       if (destination || player.facing !== -1) throw Error('Direcional deve ter prioridade');
@@ -137,6 +142,24 @@ const { chromium } = require('playwright');
     await page.reload();
     assert.match(await page.locator('#startButton').textContent(),/começar/);
     assert.match(await page.locator('#visitButton').textContent(),/2\/3/);
+    await page.evaluate(() => {
+      localStorage.removeItem('naya.lago');
+      localStorage.removeItem(walkKey(true));
+      start(false);
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'naya.lago') throw new DOMException('Full', 'QuotaExceededError');
+        original.call(this, key, value);
+      };
+      try {
+        for (const star of stars) { Object.assign(player, star); update(0); }
+      } finally { Storage.prototype.setItem = original; }
+    });
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem(walkKey(false))).found.length),6);
+    assert.match(await page.locator('#endingText').textContent(), /navegador não conseguiu/);
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem('naya.lago'),localStorage.getItem(walkKey(false))]),['1',null]);
+    console.log('PASS last safe checkpoint, interrupted lake unlock, retry and rotation');
     assert.deepEqual(errors, []);
     console.log('Partida, controles e quatro formatos de tela verificados.');
   } finally {

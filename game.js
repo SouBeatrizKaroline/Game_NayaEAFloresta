@@ -126,6 +126,19 @@ const walks = [readWalk(false), readWalk(true)];
 let unlocked = Boolean(walks[1]);
 try { unlocked ||= localStorage.getItem('naya.lago') === '1'; } catch {}
 let storageFailed = false;
+let pendingUnlock = false;
+function saveLakeAccess() {
+  if (!pendingUnlock) return true;
+  try {
+    localStorage.setItem('naya.lago', '1');
+    // A newer walk must not be removed by a delayed retry.
+    if (!walks[0]) localStorage.removeItem(walkKey(false));
+    pendingUnlock = false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 function storeWalk(value) {
   walks[Number(atLake)] = value;
   try {
@@ -151,7 +164,11 @@ function updateStars() {
   starTrack.textContent = stars.map((_, i) => i < found.size ? '✦' : '✧').join(' ');
 }
 updatePaths();
-addEventListener('pagehide', rememberWalk);
+addEventListener('pagehide', () => { rememberWalk(); saveLakeAccess(); });
+addEventListener('resize', () => {
+  // The pad has moved. Do not apply a finger's previous direction to the new layout.
+  for (const source of inputSources.keys()) if (typeof source === 'number') releaseDirection(source);
+});
 
 function actionLabel(text) {
   document.getElementById('listenButton').textContent = text;
@@ -311,13 +328,19 @@ function update(dt) {
   });
 }
 function complete(ending) {
-  storeWalk(null);
+  // Keep the last checkpoint on disk until the next area is actually unlocked.
+  if (atLake) storeWalk(null);
+  else {
+    walks[0] = null;
+    pendingUnlock = true;
+    if (!saveLakeAccess()) ending += ' O lago está aberto nesta aba, mas o navegador não conseguiu salvar a mudança.';
+  }
   returnTime = performance.now();
   player.moving = false;
   clearKeys();
   if (!atLake) {
     unlocked = true;
-    try { localStorage.setItem('naya.lago', '1'); } catch {}
+    // Access in this session is independent of the browser's storage quota.
     visit.classList.remove('hidden');
   }
   updatePaths();
