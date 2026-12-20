@@ -160,6 +160,39 @@ const { chromium } = require('playwright');
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     assert.deepEqual(await page.evaluate(() => [localStorage.getItem('naya.lago'),localStorage.getItem(walkKey(false))]),['1',null]);
     console.log('PASS last safe checkpoint, interrupted lake unlock, retry and rotation');
+    // The first read alone fails. Both writes and deletes still work.
+    const denied = await browser.newPage();
+    denied.on('pageerror', error => errors.push(error.message));
+    const slot = 'naya.clareira.v1';
+    const originalSave = JSON.stringify({x:350,y:270,facing:1,found:[1,2],heard:[0]});
+    await denied.addInitScript(({slot, originalSave}) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded','1');
+      localStorage.setItem(slot, originalSave);
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        if (name === slot) {
+          Storage.prototype.getItem = read;
+          throw new DOMException('Read denied', 'SecurityError');
+        }
+        return read.call(this, name);
+      };
+    }, {slot, originalSave});
+    await denied.goto('http://127.0.0.1:8181/');
+    await denied.locator('#startButton').click();
+    await denied.evaluate(() => { pause(); window.dispatchEvent(new Event('pagehide')); });
+    assert.equal(await denied.evaluate(k => localStorage.getItem(k), slot), originalSave, 'protect the unread save');
+    assert.match(await denied.locator('#saveHint').textContent(), /nesta aba/);
+    await denied.evaluate(() => {
+      resume();
+      for (const star of stars) { Object.assign(player, star); update(0); }
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    assert.equal(await denied.evaluate(k => localStorage.getItem(k), slot), originalSave, 'unlock cannot delete unread walk');
+    await denied.reload();
+    assert.ok(await denied.evaluate(() => walks[0]?.found.length === 2), 'the original journey returns after reload');
+    await denied.close();
+    console.log('PASS transient read failure and recovery');
     assert.deepEqual(errors, []);
     console.log('Partida, controles e quatro formatos de tela verificados.');
   } finally {

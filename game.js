@@ -108,9 +108,13 @@ const rest = document.getElementById('rest');
 const pauseButton = document.getElementById('pauseButton');
 let atLake = false, resting = false;
 const walkKey = lake => lake ? 'naya.cantigas.v1' : 'naya.clareira.v1';
+const unreadWalks = new Set();
 function readWalk(lake) {
+  let raw;
+  try { raw = localStorage.getItem(walkKey(lake)); }
+  catch { unreadWalks.add(lake); return null; }
   try {
-    const walk = JSON.parse(localStorage.getItem(walkKey(lake)));
+    const walk = JSON.parse(raw);
     if (!Number.isFinite(walk?.x) || walk.x < 35 || walk.x > 925 ||
         !Number.isFinite(walk.y) || walk.y < 90 || walk.y > 485) return null;
     const indices = (list, total) => Array.isArray(list) && list.length <= total &&
@@ -127,12 +131,19 @@ let unlocked = Boolean(walks[1]);
 try { unlocked ||= localStorage.getItem('naya.lago') === '1'; } catch {}
 let storageFailed = false;
 let pendingUnlock = false;
+// Keep a temporarily unreadable melody separate from the clearing.
+function canUpdateWalk(lake) {
+  if (!unreadWalks.has(lake)) return true;
+  if (localStorage.getItem(walkKey(lake)) !== null) return false;
+  unreadWalks.delete(lake);
+  return true;
+}
 function saveLakeAccess() {
   if (!pendingUnlock) return true;
   try {
     localStorage.setItem('naya.lago', '1');
     // A newer walk must not be removed by a delayed retry.
-    if (!walks[0]) localStorage.removeItem(walkKey(false));
+    if (!walks[0] && canUpdateWalk(false)) localStorage.removeItem(walkKey(false));
     pendingUnlock = false;
     return true;
   } catch {
@@ -142,6 +153,7 @@ function saveLakeAccess() {
 function storeWalk(value) {
   walks[Number(atLake)] = value;
   try {
+    if (!canUpdateWalk(atLake)) { storageFailed = true; return; }
     if (value) localStorage.setItem(walkKey(atLake), JSON.stringify(value));
     else localStorage.removeItem(walkKey(atLake));
     storageFailed = false;
@@ -184,7 +196,9 @@ function pause() {
   if (!playing || returnTime || resting) return;
   rememberWalk();
   document.getElementById('saveHint').textContent = storageFailed
-    ? 'O navegador só permite continuar nesta aba.' : 'Você pode voltar ao início e continuar deste ponto.';
+    ? unreadWalks.has(atLake)
+      ? 'Não foi possível ler a caminhada anterior. O novo progresso fica só nesta aba.'
+      : 'O navegador só permite continuar nesta aba.' : 'Você pode voltar ao início e continuar deste ponto.';
   resting = true;
   player.moving = false;
   shell.classList.remove('is-playing');
@@ -329,8 +343,10 @@ function update(dt) {
 }
 function complete(ending) {
   // Keep the last checkpoint on disk until the next area is actually unlocked.
-  if (atLake) storeWalk(null);
-  else {
+  if (atLake) {
+    storeWalk(null);
+    if (storageFailed) ending += ' A cantiga terminou nesta aba. A gravação anterior pode voltar ao recarregar.';
+  } else {
     walks[0] = null;
     pendingUnlock = true;
     if (!saveLakeAccess()) ending += ' O lago está aberto nesta aba, mas o navegador não conseguiu salvar a mudança.';
