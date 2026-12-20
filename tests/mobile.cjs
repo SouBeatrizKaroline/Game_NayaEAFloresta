@@ -22,13 +22,25 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => destination === null && player.x > 213);
     await page.evaluate(() => {
       destination = { x: 850, y: 350 };
-      keys.a = true;
+      const simulate = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key }));
+      simulate('keydown', 'ArrowRight');
+      pressDirection(22, 'arrowright');
+      pressDirection(23, 'arrowright');
+      const right = document.querySelector('[data-direction="arrowright"]');
+      const cancel = id => right.dispatchEvent(new PointerEvent('pointercancel', { pointerId:id }));
+      cancel(22);
+      simulate('keyup', 'ArrowRight');
+      if (!keys.arrowright) throw Error('Segundo toque perdeu a direção');
+      cancel(23);
+      if (keys.arrowright) throw Error('Direção ficou presa');
+      simulate('keydown', 'a');
       update(1);
       if (destination || player.facing !== -1) throw Error('Direcional deve ter prioridade');
       clearKeys();
       destination = { x: 850, y: 350 };
+      pressDirection(24, 'arrowleft');
       pause();
-      if (destination) throw Error('Trajeto não cancelado ao pausar');
+      if (destination || inputSources.size) throw Error('Entrada não cancelada ao pausar');
       resume();
       sound = false;
       if (!atLake && (flightWeight(240,390) !== 0 || flightWeight(335,115) !== 1))

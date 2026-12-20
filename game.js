@@ -70,20 +70,36 @@ function listen() {
   playNote(440);
 }
 
+// A key and multiple fingers can hold the same direction at once.
+const inputSources = new Map();
+function pressDirection(source, direction) {
+  inputSources.set(source, direction);
+  keys[direction] = true;
+}
+function releaseDirection(source) {
+  const direction = inputSources.get(source);
+  if (!inputSources.delete(source)) return;
+  if (![...inputSources.values()].includes(direction)) keys[direction] = false;
+}
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (playing && key === 'p' && !e.repeat) { resting ? resume() : pause(); return; }
   if (!playing || resting || returnTime || !['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d',' '].includes(key)) return;
   e.preventDefault();
-  keys[key] = true;
+  if (!e.repeat) pressDirection(key, key);
   if (key === ' ' && !e.repeat) listen();
 });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('keyup', e => releaseDirection(e.key.toLowerCase()));
 document.querySelectorAll('[data-direction]').forEach(button => {
   const direction = button.dataset.direction;
-  button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); keys[direction] = true; });
+  button.addEventListener('pointerdown', e => {
+    if (!playing || resting || returnTime || e.button !== 0) return;
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    pressDirection(e.pointerId, direction);
+  });
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    button.addEventListener(event, () => { keys[direction] = false; });
+    button.addEventListener(event, e => releaseDirection(e.pointerId));
   }
 });
 document.getElementById('listenButton').addEventListener('click', listen);
@@ -142,6 +158,7 @@ function actionLabel(text) {
   interact.querySelector('span').textContent = text.toUpperCase();
 }
 function clearKeys() {
+  inputSources.clear();
   destination = null;
   for (const key of Object.keys(keys)) keys[key] = false;
 }
@@ -229,7 +246,7 @@ function reset() {
   talk.classList.add('hidden');
   toast.classList.add('hidden');
   interact.classList.add('hidden');
-  Object.keys(keys).forEach(key => keys[key] = false);
+  clearKeys();
 }
 function loop(t) {
   const dt = last ? Math.min((t - last) / 16, 2) : 0;
