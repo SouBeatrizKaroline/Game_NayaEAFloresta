@@ -12,6 +12,10 @@ const { chromium } = require('playwright');
     await page.route('https://**/*', route => route.abort());
     await page.goto('http://127.0.0.1:8181/');
     await page.locator('#startButton').tap();
+    // The owl is at (120,357) in the cropped portrait world.
+    await page.touchscreen.tap(188, 558);
+    await page.waitForFunction(() => heard.has(0));
+    assert.equal(await page.evaluate(() => player.x),79);
     await page.touchscreen.tap(290, 422);
     await page.waitForFunction(() => destination === null && player.x > 170);
     await page.touchscreen.tap(270, 422);

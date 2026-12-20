@@ -17,6 +17,15 @@ const gait = [
   [-4,0,0,0], [-2,2,0,1], [0,4,0,2], [2,2,0,1]
 ];
 const heard = new Set();
+let reply = null;
+function friendAt(x, y) {
+  return friends.findIndex((f,i) => Math.abs(x-f.x) <= [22,32,43][i] &&
+    y >= f.y - [39,64,135][i] && y <= f.y + 22);
+}
+function answering(i) {
+  if (reducedMotion || reply?.id !== i) return 0;
+  return Math.sin(Math.PI*reply.left/72);
+}
 let returnTime = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -43,6 +52,9 @@ function listen() {
   if (atLake) { lagoon.touch(); return; }
   if (near < 0) return;
   const friend = friends[near];
+  reply = {id:near, left:72};
+  destination = null;
+  player.facing = Math.sign(friend.x - player.x) || 1;
   const again = heard.has(near);
   heard.add(near);
   if (!again) rememberWalk();
@@ -208,6 +220,7 @@ function reset() {
   clearTimeout(showToast.t);
   player = {x:90,y:270, stride:0, wave:0};
   found = new Set();
+  reply = null;
   heard.clear(); returnTime = 0; destination = null;
   near = -1;
   count.textContent = '0';
@@ -229,6 +242,7 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 function update(dt) {
+  if (reply && (reply.left -= dt) <= 0) reply = null;
   player.wave = Math.max(0, player.wave - dt);
   let dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   let dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
@@ -239,6 +253,7 @@ function update(dt) {
   }
   const n = Math.hypot(dx, dy);
   const travel = destination ? Math.min(n, 2.5 * dt) : 2.5 * dt;
+  const arrived = destination && travel >= n ? destination.friend : undefined;
   if (destination && travel >= n) destination = null;
   const x = player.x, y = player.y;
   player.x = Math.max(35, Math.min(925, x + dx / (n || 1) * travel));
@@ -256,6 +271,7 @@ function update(dt) {
   }
   if (atLake) { lagoon.tick(dt * .016); return; }
   near = friends.findIndex(f => Math.hypot(player.x - f.x, player.y - f.y) < 45);
+  if (near >= 0 && arrived === near) listen();
   interact.classList.toggle('hidden', near < 0 || !talk.classList.contains('hidden'));
   stars.forEach((star, i) => {
     if (found.has(i) || Math.hypot(player.x - star.x, player.y - star.y) >= 25) return;
@@ -333,6 +349,14 @@ canvas.addEventListener('click', e => {
     x: Math.max(35, Math.min(925, view.x + (e.clientX-r.left-r.width/2)/view.scale)),
     y: Math.max(90, Math.min(485, view.y + (e.clientY-r.top-r.height/2)/view.scale))
   };
+  if (!atLake) {
+    const friend = friendAt(destination.x, destination.y);
+    if (friend >= 0) {
+      // Stand beside the speaker so the two silhouettes stay readable.
+      const f = friends[friend];
+      destination = {x:f.x + (player.x > f.x ? 41 : -41), y:f.y, friend};
+    }
+  }
 });
 function draw(t) {
   const g = ctx, view = camera(canvas.clientWidth, canvas.clientHeight);
@@ -473,17 +497,28 @@ function pine(x, y, scale, trunk, leaves) {
 }
 function drawFriends(t) {
   const g = ctx;
+  const wings = answering(0), nod = answering(1), rustle = answering(2);
   // Coruja no toco.
   g.fillStyle = '#4a3f3d'; g.fillRect(112, 376, 18, 27); g.fillStyle = '#755e4b'; g.fillRect(109, 374, 24, 6);
   g.save(); g.translate(120, 357 + Math.sin(t / 550) * 2);
+  const flap = Math.round(wings*(6+5*Math.sin((reply?.left || 0)*.35)));
+  for (const side of [-1,1]) {
+    g.fillStyle = '#976445';
+    for (let j=0;j<3;j++)
+      g.fillRect(side*(13+j*Math.round(flap*.45))-3,-7+j*4-Math.round(j*flap*.7),7,7);
+  }
   g.fillStyle = '#bd9065'; g.fillRect(-13, -15, 26, 27); g.fillRect(-11, -21, 8, 10); g.fillRect(3, -21, 8, 10);
   g.fillStyle = '#e5c092'; g.fillRect(-9, -6, 18, 14); g.fillStyle = '#fff1cd'; g.fillRect(-9, -12, 8, 8); g.fillRect(2, -12, 8, 8);
-  g.fillStyle = '#253340'; g.fillRect(-6, -10, 3, 4); g.fillRect(5, -10, 3, 4);
+  const look = player.x < 120 ? -1 : 1;
+  g.fillStyle = '#253340'; g.fillRect(-6+look, -10, 3, 4); g.fillRect(5+look, -10, 3, 4);
   g.fillStyle = '#eaa670'; g.fillRect(-2, -3, 4, 4); g.restore();
   // Cervo com pernas, galhadas e olhos claros.
-  g.save(); g.translate(450, 371 + Math.sin(t / 730) * 2);
-  g.fillStyle = '#916e59'; g.fillRect(-20, -18, 36, 25); g.fillRect(4, -32, 16, 25); g.fillRect(11, -42, 18, 14);
-  g.fillRect(-16, 6, 5, 20); g.fillRect(7, 5, 5, 21); g.fillStyle = '#c9a383'; g.fillRect(13, -35, 16, 8);
+  g.save(); g.translate(450, 371);
+  if (player.x < 450) g.scale(-1,1);
+  g.fillStyle = '#916e59'; g.fillRect(-20, -18, 36, 25); g.fillRect(4, -32, 16, 25);
+  g.fillRect(-16, 6, 5, 20); g.fillRect(7, 5, 5, 21); g.translate(0, Math.round(nod*8+Math.sin(t/730)));
+  g.fillRect(11, -42, 18, 14);
+  g.fillStyle = '#c9a383'; g.fillRect(13, -35, 16, 8);
   g.fillStyle = '#dcc39a'; g.fillRect(16, -62, 3, 24); g.fillRect(27, -58, 3, 18);
   g.fillRect(8, -61, 10, 3); g.fillRect(27, -56, 10, 3); g.fillStyle = '#172e37'; g.fillRect(22, -38, 3, 3); g.restore();
   // A árvore antiga tem rosto, galhos e pequenas luzes.
@@ -492,6 +527,16 @@ function drawFriends(t) {
   g.fillStyle = '#3d775e';
   for (const [x,y,r] of [[-33,-82,35],[0,-110,42],[32,-83,36],[-6,-65,37]]) {
     g.beginPath(); g.arc(x + Math.sin(t / 1400 + x) * 2, y, r, 0, Math.PI*2); g.fill();
+  }
+  if (rustle) {
+    for (let i=0; i<9; i++) {
+      const age = 72-reply.left;
+      g.globalAlpha = rustle;
+      g.fillStyle = i%2 ? '#ffe3a1' : '#9cb58c';
+      const x = Math.round((i-4)*11+7*Math.sin(i+age*.14)), y = Math.round(-102+age*(1+i%3*.17)+8*(i%4));
+      g.fillRect(x,y,6,3);g.fillRect(x+2,y-2,3,6);
+    }
+    g.globalAlpha = 1;
   }
   g.fillStyle = '#568a68'; g.fillRect(-39,-106,22,8); g.fillRect(14,-123,17,7);
   g.fillStyle = '#ffe3a1'; g.fillRect(-9,-51,5,5); g.fillRect(8,-51,5,5);
